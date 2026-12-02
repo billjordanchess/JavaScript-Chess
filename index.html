@@ -1,13 +1,13 @@
 <html>
 <head>
     <title>JavaScript Chess Engine</title>
-    <script type="text/javascript" src="engine2.js"></script>
+    <meta charset="utf-8">
 </head>
-<body onload="SetBoard()">
+<body>
     <table border=1 align="center">
         <tr>
             <td>
-                <table border=1>
+                <table border=1 align="center">
                     <tr>
                         <td>
                             <table align="center" id="tblMain" border="0" style="cursor: pointer;" cellspacing=0 cellpadding=0>
@@ -30,7 +30,7 @@
                     <table border="1" cellspacing="10">
                         <tr>
                             <td>
-                                BJJ Chess Engine V 1.21 3/11/24
+                                BJJ Chess Engine
                                 <input type="button" id="new" name="newgame" value="New Game" onclick="NewGame();">
                                 <br>
                                 <label for="fen">
@@ -43,7 +43,7 @@
                                     <br>
                                     <table border=1>
                                         <tr>
-                                            <td><label for "level">Select Depth</td>
+                                            <td>Select Depth</td>
                                             <td><input type="button" id="addlevel" name="addlevel" value="+" onclick="AddLevel();"></td>
                                             <td id=level>1</td>
                                             <td><input type="button" id="sublevel" name="sublevel" value="-" onclick="SubLevel();"></td>
@@ -51,7 +51,7 @@
                                     </table>
                                     <table border=1>
                                         <tr>
-                                            <td><label for "timelimit">Select Time&nbsp</td>
+                                            <td>Select Time&nbsp;</td>
                                             <td><input type="button" id="addtime" name="addtime" value="+" onclick="AddTime();"></td>
                                             <td id=timelimit>0</td>
                                             <td><input type="button" id="subtime" name="subtime" value="-" onclick="SubTime();"></td>
@@ -66,37 +66,44 @@
                                         </tr>
                                     </table>
                                     <input type="button" id="go" name="go" value="Go" onclick="Go();">
-                                    <input type="button" id="auto" name="auto" value="auto" onclick="Auto();">
+                                    <select id="engineMode" onchange="ChangeEngineMode();">
+                                        <option value="auto">Auto</option>
+                                        <option value="worker">Worker</option>
+                                        <option value="direct">Direct</option>
+                                    </select>
+                                    <span id="activeMode"></span>
                                     <br>
                                     <input type="button" id="flipbb" name="flipb" value="Flip Board" onclick="FlipBoard();">
                                     <br>
                                     <input type="button" id="firstmove" name="firstmove" value="<<" onclick="FirstMove();">
                                     <input type="button" id="takeback" name="takeback" value="<" onclick="TakeBackMove();">
-                                    <input type="button" id="forward" name="forward" value=">" onclick="ForwardMove();">
-                                    <input type="button" id="lastmove" name="lastmove" value=">>" onclick="LastMove();">
+                                    <input type="button" id="forward" name="forward" value=">" onclick="ForwardMove();" disabled>
+                                    <input type="button" id="lastmove" name="lastmove" value=">>" onclick="LastMove();" disabled>
                                     <br>
-                                    <label for "info">
+                                    
                                         Info
-                                        <table border=1 width=400 height=50>
+                                        <table border=1 width="100%" height=50>
                                             <tr>
                                                 <td id=info></td>
                                             </tr>
                                         </table>
                             </td>
+                        </tr>
+                    </table>
                 </form>
             </td>
             <br>
         </tr>
+<tr>
+    <td id="box" colspan="2" height="50">
+        t4 t4
+    </td>
+</tr>	
     </table>
-    </td></tr></table>
-    <table border=1 width=756 height=50 align="center">
-        <tr>
-            <td id=box></td>
-        </tr>
-    </table>
+
+     
+    <script src="engine2.js"></script>
     <script language="javascript">
-        var Letters = []; Letters.length = 8;
-        var Numbers = []; Numbers.length = 8;
         var web_board = [
             3, 1, 2, 4, 5, 2, 1, 3,
             0, 0, 0, 0, 0, 0, 0, 0,
@@ -130,355 +137,422 @@
             0, 1, 0, 1, 0, 1, 0, 1
         ];
 
+        const EMPTY = 6;
         const HUMAN = 0;
         const COMP = 1;
-
         var player = [HUMAN, HUMAN];
         var player_type = ["human", "computer"];
-        var WhiteImg = new Create2DArray(20, 6);
-        var BlackImg = new Create2DArray(20, 6);
-
-        var start, dest;
-        var root_start = 0, root_dest = 0, root_score = 0;
-        var flipboard = 0;
-        var E1 = 4;
-        var E8 = 60;
-        var max_nodes = 0;
-        var max_depth;
-        var max_time = 0;
-        var Safari = 1;
-        start = -1;
+        var WhiteImg = Create2DArray(7, 2);
+        var BlackImg = Create2DArray(7, 2);
+        var start = -1;
         var side = 0;
-        var first, second, line;
-        var goflag = 0;
+        var flipboard = 0;
+        var max_depth = 1;
+        var max_time = 0;
+        var busy = true;
+        var gameover = false;
+        var autoPlay = false;
+        var autoTimer = null;
         var currentply = 0;
-        var lastply = 0;
+        var moveHistory = [];
+        var pendingMove = "";
+        var pending = "";
+        var accepted = false;
+        var oldside = 0;
         var w;
+var lastComputerTo = -1;
+var lastComputerFrom = -1;
 
-        DisplayPlayers();
-        SetImages();
-
-        StartWorker();
-
-        function StartWorker() {
-            if (typeof (Worker) !== "undefined") {
-                if (typeof (w) == "undefined")
-                    w = new Worker("engine2.js");
-                w.onmessage = function (event) {
-                    line = event.data;
-                    first = FirstPart(line);
-                    second = SecondPart(line);
-                    if (first == "add")
-                        DisplayText(second);
-                    if (first == "alert")
-                        alert(second);
-                    if (first == "cb") {
-                        GetBoard(second);
-                        SetBoard();
-                        DisplayInfo("");
+        function CreateDirectEngine() {
+            var stopped = false;
+            var direct = {};
+            var handle = CreateChessEngine(function (message) {
+                if (!stopped) Receive({data: message});
+            });
+            direct.postMessage = function (message) {
+                setTimeout(function () {
+                    if (stopped) return;
+                    try {
+                        handle({data: message});
+                    } catch (e) {
+                        stopped = true;
+                        EngineError(e.message);
                     }
-                    if (first == "fen")
-                        DisplayFen(second);
-                    if (first == "side") {
-                        side = (second);
-                        xside = side ^ 1;
+                }, 0);
+            };
+            direct.terminate = function () {
+                stopped = true;
+            };
+            return direct;
+        }
+
+        function EngineError(message) {
+            busy = true;
+            StopAuto();
+            DisplayText("Engine error: " + message);
+        }
+
+        function StartWorker(forceDirect) {
+            var mode = document.getElementById("engineMode").value;
+            var active = "Worker";
+            var ready = false;
+            try {
+                if (forceDirect || mode == "direct") {
+                    w = CreateDirectEngine();
+                    active = "Direct";
+                } else {
+                    try {
+                        w = new Worker("engine2.js");
+                    } catch (e) {
+                        if (mode != "auto") throw e;
+                        w = CreateDirectEngine();
+                        active = "Direct";
                     }
-                    if (first == "info")
-                        DisplayInfo(second);
-                    if (first == "board")
-                        SetBoard();//
+                }
+                if (active == "Worker") {
+                    var worker = w;
+                    w.onmessage = function (event) {
+                        if (w != worker) return;
+                        if (event.data == "add=engine loaded") ready = true;
+                        Receive(event);
+                    };
+                    w.onerror = function (e) {
+                        if (w != worker) return;
+                        if (mode == "auto" && !ready) {
+                            worker.terminate();
+                            StartWorker(true);
+                        } else {
+                            EngineError(e.message);
+                        }
+                    };
+                }
+                document.getElementById("activeMode").textContent = active;
+                w.postMessage("set");
+                Send("board", "init");
+            } catch (e) {
+                EngineError(e.message);
+            }
+        }
+
+        function ChangeEngineMode() {
+            if (w) w.terminate();
+            ResetGame();
+            pending = "";
+            busy = true;
+            lastComputerFrom = -1;
+            lastComputerTo = -1;
+            StartWorker();
+        }
+
+        // A save response after each command acts as a completion signal.
+        function Send(command, action) {
+            busy = true;
+            pending = action;
+            if (action == "play") pendingMove = command;
+            accepted = false;
+            oldside = side;
+            SetButtons();
+            w.postMessage(command);
+            w.postMessage("save=");
+        }
+
+        function Receive(event) {
+            var line = String(event.data);
+            var n = line.indexOf("=");
+            if (n < 0) return;
+            var first = line.substring(0, n);
+            var second = line.substring(n + 1);
+            if (first == "cb") {
+                if (second.length != 128) return;
+                GetBoard(second);
+                SetBoard();
+            }
+            if (first == "side") {
+                side = Number(second);
+                if (pending == "play" || pending == "think" || pending == "forward" || pending == "last") {
+                    if (side != oldside) accepted = true;
                 }
             }
-            else
-                alert("Sorry! No Web Worker support.");
-        }
-
-        function stopWorker() {
-            w.terminate();
-            w = undefined;
-        }
-        w.postMessage("set");
-
-        function GetBoard(a) {
-            for (var x = 0; x < 64; x++)
-                web_board[x] = Number(a.charAt(x));
-            for (var x = 64; x < 128; x++)
-                web_color[x - 64] = Number(a.charAt(x));
-        }
-
-        var tbl = document.getElementById("tblMain");
-        if (tbl != null) {
-            for (var i = 0; i < tbl.rows.length; i++) {
-                for (var j = 0; j < tbl.rows[i].cells.length; j++)
-                    tbl.rows[i].cells[j].onclick = function () { GetValue(this); };
+            if (first == "illegal") {
+                DisplayText("Illegal move");
+                accepted = false;
+            }
+            if (first == "add") DisplayText(second);
+            if (first == "info") document.getElementById("info").innerHTML = second;
+            if (first == "fen") {
+                if (pending != "") Finish();
+                else document.getElementById("fen").value = second;
+            }
+            if (first == "alert") {
+                DisplayText(second);
+                if (/^(0-1|1-0|1\/2-1\/2)/.test(second)) {
+                    gameover = true;
+                    StopAuto();
+                }
             }
         }
-        function SetBoard() {
-            var x, y, a2;
-            var folder;
-            folder = "pieces/";
-            for (x = 0; x < 64; x++) {
-                if (flipboard == 0)
-                    y = x;
-                else
-                    y = 63 - x;
-                if (web_color[y] == 0)
-                    a2 = WhiteImg[web_board[y]][SQUARE_COLOR[y]];
-                else
-                    a2 = BlackImg[web_board[y]][SQUARE_COLOR[y]];
-                document.getElementById(x).src = folder + a2;
+
+        function Finish() {
+            var action = pending;
+            pending = "";
+            busy = false;
+            if (accepted && (action == "play" || action == "think")) {
+                moveHistory.length = currentply;
+                if (action == "think")
+                    pendingMove = "play=" + lastComputerFrom + "=" + lastComputerTo;
+                moveHistory.push(pendingMove);
+                currentply++;
+            }
+            if (accepted && (action == "forward" || action == "last")) currentply++;
+            if (action == "last" && accepted && !gameover && currentply < moveHistory.length) {
+                Send(moveHistory[currentply], "last");
+                return;
+            }
+            SetButtons();
+            if (action == "first" && currentply > 0) {
+                currentply--;
+                Send("takeback", "first");
+                return;
+            }
+            if (gameover || (action == "think" && !accepted)) {
+                StopAuto();
+                return;
+            }
+            if (action == "play" && accepted)
+                ScheduleThink();
+            if (action == "think" && accepted && autoPlay)
+                ScheduleThink();
+        }
+
+ function GetBoard(a) {
+    lastComputerFrom = -1;
+    lastComputerTo = -1;
+
+    for (var x = 0; x < 64; x++) {
+        var piece = Number(a.charAt(x));
+        var colour = Number(a.charAt(x + 64));
+
+        if (pending == "think") {
+            // From square
+            if (web_color[x] == oldside && piece == EMPTY) {
+                if (lastComputerFrom == -1 || web_board[x] == 5)
+                    lastComputerFrom = x;
+            }
+
+            // To square
+            if (colour == oldside && web_color[x] != colour) {
+                if (lastComputerTo == -1 || piece == 5)
+                    lastComputerTo = x;
             }
         }
+
+        web_board[x] = piece;
+        web_color[x] = colour;
+    }
+}
+       function SetBoard() {
+    for (var x = 0; x < 64; x++) {
+        var y = x;
+        if (flipboard) y = 63 - x;
+        var a;
+        if (web_color[y] == 0)
+            a = WhiteImg[web_board[y]][SQUARE_COLOR[y]];
+        else
+            a = BlackImg[web_board[y]][SQUARE_COLOR[y]];
+
+        var img = document.getElementById(x);
+        img.src = "pieces/" + a;
+
+ if (y == start) {
+    img.style.outline = "3px solid green";
+    img.style.outlineOffset = "-3px";
+}
+else if (y == lastComputerFrom || y == lastComputerTo) {
+    img.style.outline = "3px solid blue";
+    img.style.outlineOffset = "-3px";
+}
+else
+    img.style.outline = "none";
+    }
+}
         function SetPlayer(s) {
-            player[s] = player[s] ^ 1;
+            player[s] ^= 1;
+            if (player[0] != COMP || player[1] != COMP) StopAuto();
             DisplayPlayers();
         }
+
         function DisplayPlayers() {
-            var a = "White " + player_type[player[0]] + " Black " + player_type[player[1]];
-            var x1 = document.getElementById('players');
-            x1.innerHTML = a;
-        }
-        function FlipBoard() {
-            flipboard = flipboard ^ 1;
-            SetBoard();
-        }
-        function NewGame() {
-            w.postMessage("new");
-            w.postMessage("add=" + "New Game");
-        }
-        function Go() {
-            if (player[side] == COMP) {
-                if (ResultCheck > 0) {
-                    goflag = 0;
-                    return;
-                }
-                if (goflag == 1) return;
-                SetButtons(true);
-                w.postMessage("depth=" + max_depth);
-                w.postMessage("time=" + max_time);
-                w.postMessage("think=" + side);
-                w.postMessage("info");
-                SetBoard();
-                goflag = 1;
-            }
-        }
-        /*
-        function Auto() {//??
-            w.postMessage("new");
-            w.postMessage("add=" + "New Game");
-            while (1) {
-                if (ResultCheck > 0)
-                    return;
-                w.postMessage("depth=" + max_depth);
-                w.postMessage("think=" + side);
-                w.postMessage("info");
-                SetBoard();
-            }
-        }
-*/
-        function ResultCheck() {
-            postMessage(" fifty " + fifty);
-            if (fifty >= 100) {
-                w.postMessage("add = 1/2-1/2 {Draw by fifty move rule}\n");
-                fifty = 0;
-                games++;
-                draws++;
-                NewGame();
-                return 1;
-            }
-            return 0;
+            DisplayTextAt("players", "White " + player_type[player[0]] + " Black " + player_type[player[1]]);
         }
 
-        function DisplayText(a) {
-            var x1 = document.getElementById('box');
-            x1.innerHTML = a;
+        function FlipBoard() {
+            flipboard ^= 1;
+            start = -1;
+            SetBoard();
         }
-        function DisplayInfo(a) {
-            var x1 = document.getElementById('info');
-            x1.innerHTML = a;
-            goflag = 0;
-            SetButtons(false);
+
+        function NewGame() {
+            if (busy) return;
+            ResetGame();
+            Send("new", "new");
         }
+
+        function ResetGame() {
+            StopAuto();
+            start = -1;
+            currentply = 0;
+            moveHistory = [];
+            gameover = false;
+            DisplayTextAt("info", "");
+        }
+
+        function StopAuto() {
+            autoPlay = false;
+            clearTimeout(autoTimer);
+            autoTimer = null;
+            SetButtons();
+        }
+
+        function ScheduleThink() {
+            clearTimeout(autoTimer);
+            autoTimer = setTimeout(function () {
+                autoTimer = null;
+                ComputerMove();
+            }, 100);
+        }
+
+        function Go() {
+            if (autoPlay) {
+                StopAuto();
+                return;
+            }
+            if (busy || gameover || player[side] != COMP) return;
+            if (player[0] == COMP && player[1] == COMP)
+                autoPlay = true;
+            ComputerMove();
+        }
+
+        function ComputerMove() {
+            if (busy || gameover || player[side] != COMP) return;
+            w.postMessage("depth=" + max_depth);
+            w.postMessage("time=" + max_time);
+            Send("think=" + side, "think");
+        }
+
         function GetValue(cell) {
+            if (busy || gameover || player[side] != HUMAN) return;
             var p = cell.id - 100;
-            if (flipboard == 1)
-                p = 63 - p;
-            if (start == -1) {
-                if (web_board[p] == EMPTY) {
-                    DisplayText("no piece on " + Algebraic(p));
-                    return 0;
-                }
-                if (web_color[p] == 1 - side) {
-                    DisplayText(" wrong side " + Algebraic(p));
-                    return 0;
-                }
-                if (web_color[p] == side) {
-                    DisplayText("start square " + Algebraic(p));
-                    start = p;
-                    return 0;
-                }
+            if (flipboard) p = 63 - p;
+            if (web_color[p] == side) {
+                start = p;
+                DisplayText("Start square " + Algebraic(p));
+if (web_color[p] == side) {
+    start = p;
+    SetBoard();
+    DisplayText("Start square " + Algebraic(p));
+    return;
+}
+                return;
             }
-            else {
-                if (web_color[p] == side) {
-                    DisplayText("start square " + Algebraic(p));
-                    start = p;
-                    return 0;
-                }
-                dest = p;
-                w.postMessage("play=" + start + "=" + dest);
-                SetBoard();
-                var piece = web_board[start];
-                var capture = web_board[dest];
-                DisplayText(LongAlgebraic(piece, start, dest, capture));
-                start = -1;
-                if (player[xside] == HUMAN)
-                    return 0;
-                xside = side; side = side ^ 1;
-                SetButtons(true);
-                Go();
-                SetButtons(false);
-                const d = new Date();
-                var time = d.getTime();
-                DisplayText("alert=time 1 " + time);
-                SetButtons(false);
-                ply = 0;
-                first_move[0] = 0;
-                SetBoard();
-            }
+            if (start < 0) return;
+            var from = start;
+            start = -1;
+            Send("play=" + from + "=" + p, "play");
+        }
+
+        function Algebraic(p) {
+            return "abcdefgh"[p % 8] + (Math.floor(p / 8) + 1);
+        }
+
+        function TakeBackMove() {
+            if (busy || currentply == 0) return;
+            StopAuto();
+            currentply--;
+            gameover = false;
+            start = -1;
+            Send("takeback", "takeback");
         }
 
         function FirstMove() {
-            if (lastply > 0)
-                w.postMessage("firstmove");
+            if (busy || currentply == 0) return;
+            StopAuto();
+            currentply--;
+            gameover = false;
+            start = -1;
+            Send("takeback", "first");
         }
-        function TakeBackMove() {
-            if (lastply > 0)
-                w.postMessage("takeback");
-        }
+
         function ForwardMove() {
-            if (lastply > currentply)
-                w.postMessage("forward");
+            if (busy || currentply >= moveHistory.length) return;
+            StopAuto();
+            start = -1;
+            gameover = false;
+            Send(moveHistory[currentply], "forward");
         }
+
         function LastMove() {
-            if (lastply > currentply)
-                w.postMessage("lastmove");
-        }
-        function GetSquareNumber(sq) {
-            var file, rank, square;
-            file = sq.substring(0, 1);
-            rank = sq.substring(1, 2);
-            square = file.charCodeAt(0) - 96 + (rank - 1) * 8;
-            return square;
+            if (busy || currentply >= moveHistory.length) return;
+            StopAuto();
+            start = -1;
+            gameover = false;
+            Send(moveHistory[currentply], "last");
         }
 
         function AddLevel() {
-            if (max_depth < 32)
-                max_depth++;
-            var x1 = document.getElementById('level');
-            x1.innerHTML = max_depth;
+            if (max_depth < 32) max_depth++;
+            DisplayTextAt("level", max_depth);
         }
-
         function SubLevel() {
-            if (max_depth > 1)
-                max_depth--;
-            var x1 = document.getElementById('level');
-            x1.innerHTML = max_depth;
+            if (max_depth > 1) max_depth--;
+            DisplayTextAt("level", max_depth);
         }
         function AddTime() {
-            if (max_time < 60)
-                max_time++;
-            var x1 = document.getElementById('timelimit');
-            x1.innerHTML = max_time;
+            if (max_time < 60) max_time++;
+            DisplayTextAt("timelimit", max_time);
         }
-
         function SubTime() {
-            if (max_time > 0)
-                max_time--;
-            var x1 = document.getElementById('timelimit');
-            x1.innerHTML = max_time;
+            if (max_time > 0) max_time--;
+            DisplayTextAt("timelimit", max_time);
         }
 
-        function SetButtons(flag) {
-            document.getElementById("firstmove").disabled = true;
-            document.getElementById("lastmove").disabled = true;
-            document.getElementById("takeback").disabled = true;
-            document.getElementById("forward").disabled = true;
-            document.getElementById("auto").disabled = true;
-            document.getElementById("go").disabled = flag;
-        }
-
-        function FirstPart(a) {
-            var a2 = "";
-            if (a == undefined) return a2;
-            for (var x = 0; x < a.length; x++) {
-                if (a.charAt(x) == "=")
-                    break;
-                a2 += a.charAt(x);
-            }
-            return a2;
-        }
-
-        function SecondPart(a) {
-            var a2 = "";
-            if (a == undefined) return a2;
-            var flag = 0;
-            for (var x = 0; x < a.length; x++) {
-                if (flag == 1)
-                    a2 += a.charAt(x);
-                if (a.charAt(x) == "=") flag = 1;
-            }
-            return a2;
+        function SetButtons() {
+            document.getElementById("forward").disabled = busy || currentply >= moveHistory.length;
+            document.getElementById("lastmove").disabled = busy || currentply >= moveHistory.length;
+            document.getElementById("firstmove").disabled = busy || currentply == 0;
+            document.getElementById("takeback").disabled = busy || currentply == 0;
+            document.getElementById("go").disabled = !autoPlay && (busy || gameover);
+            if (autoPlay)
+                document.getElementById("go").value = "Stop";
+            else
+                document.getElementById("go").value = "Go";
+            document.getElementById("new").disabled = busy;
+            document.getElementById("load").disabled = busy;
+            document.getElementById("save").disabled = busy;
         }
 
         function LoadDiagram() {
-            var a = document.getElementById("fen").value;
-            w.postMessage("diag=" + a);
+            if (busy) return;
+            var a = document.getElementById("fen").value.trim();
+            if (!a) return;
+            ResetGame();
+            Send("diag=" + a, "diag");
         }
-
         function SaveDiagram() {
-            var a = "";
-            w.postMessage("save=");
-            document.getElementById("fen").value = a;
+            if (!busy) w.postMessage("save=");
         }
-
-        function DisplayFen(a) {
-            document.getElementById("fen").value = a;
+        function DisplayText(a) {
+            document.getElementById("box").innerHTML = a;
         }
-
-        function Create2DArray(r, c1) {
-            var x = [];
-            x.length = r;
-            for (var i = 0; i < r; i++) {
-                x[i] = [];
-                x[i].length = c1;
-                for (var j = 0; j < c1; j++) {
-                    x[i][j] = 0;
-                }
-            }
-            return x;
+        function DisplayTextAt(id, a) {
+            document.getElementById(id).textContent = a;
+        }
+        function Create2DArray(r, c) {
+            var a = [];
+            for (var i = 0; i < r; i++) a[i] = new Array(c).fill(0);
+            return a;
         }
 
         function SetImages() {
-            Letters[0] = "blank.jpg";
-            Letters[1] = "fa.jpg";
-            Letters[2] = "fb.jpg";
-            Letters[3] = "fc.jpg";
-            Letters[4] = "fd.jpg";
-            Letters[5] = "fe.jpg";
-            Letters[6] = "ff.jpg";
-            Letters[7] = "fg.jpg";
-            Letters[8] = "fh.jpg";
-
-            Numbers[0] = "blank.jpg";
-            Numbers[1] = "r1.jpg";
-            Numbers[2] = "r2.jpg";
-            Numbers[3] = "r3.jpg";
-            Numbers[4] = "r4.jpg";
-            Numbers[5] = "r5.jpg";
-            Numbers[6] = "r6.jpg";
-            Numbers[7] = "r7.jpg";
-            Numbers[8] = "r8.jpg";
-
             WhiteImg[0][0] = "wp.jpg";
             WhiteImg[1][0] = "wn.jpg";
             WhiteImg[2][0] = "wb.jpg";
@@ -511,6 +585,15 @@
             BlackImg[5][1] = "bk2.jpg";
             BlackImg[6][1] = "b.jpg";
         }
+        DisplayPlayers();
+        SetImages();
+        SetBoard();
+        SetButtons();
+        var tbl = document.getElementById("tblMain");
+        for (var i = 0; i < tbl.rows.length; i++)
+            for (var j = 0; j < tbl.rows[i].cells.length; j++)
+                tbl.rows[i].cells[j].onclick = function () { GetValue(this); };
+        StartWorker();
     </script>
 </body>
 </html>
