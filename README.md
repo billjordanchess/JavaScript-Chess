@@ -25,4 +25,4 @@ The engine can play a human or itself.
 
 It can load positions for testing.
 
-Click on this link https://billjordanchess.github.io/JavaScript-Chess/ to play online on this website.
+Click on this link https://billjordanchess.github.io/JavaScript-Chess/ to play online on the github website.
